@@ -1295,8 +1295,16 @@ class MonitorLife:
                     )
                 else:
                     logger.info(
-                        "【监控生活事件】无法获取旧文件路径且新文件存在，跳过重命名处理: %s",
+                        "【监控生活事件】无法获取旧文件路径且新文件存在，仅同步 STRM 内容: %s",
                         event,
+                    )
+                    self._sync_strm_text_with_event(
+                        new_strm_path,
+                        event["pick_code"],
+                        new_path.name,
+                        new_pan_path,
+                        scene="重命名",
+                        create_if_missing=False,
                     )
                 return
 
@@ -1316,8 +1324,16 @@ class MonitorLife:
                     )
                 else:
                     logger.info(
-                        "【监控生活事件】本地无旧文件但目标已存在，跳过重命名: %s",
+                        "【监控生活事件】本地无旧文件但目标已存在，仅同步 STRM 内容: %s",
                         event,
+                    )
+                    self._sync_strm_text_with_event(
+                        new_strm_path,
+                        event["pick_code"],
+                        new_path.name,
+                        new_pan_path,
+                        scene="重命名",
+                        create_if_missing=False,
                     )
                 return
 
@@ -1538,6 +1554,27 @@ class MonitorLife:
             _databasehelper.upsert_batch(
                 _databasehelper.process_fileitem(fileitem=fileitem)
             )
+            # 同名文件覆盖后 pickcode 已变化，同步已有 STRM 的内容
+            if (
+                fileitem.type == "file"
+                and fileitem.pickcode
+                and Path(file_path).suffix.lower() in self.rmt_mediaext_set
+            ):
+                local_path = Path(target_dir) / PathUtils.sanitize_path_parts(
+                    Path(file_path).relative_to(pan_media_dir)
+                )
+                strm_path = local_path.parent / StrmGenerater.get_strm_filename(
+                    local_path
+                )
+                if strm_path.is_file():
+                    self._sync_strm_text_with_event(
+                        strm_path,
+                        fileitem.pickcode,
+                        local_path.name,
+                        file_path,
+                        scene="删除",
+                        create_if_missing=False,
+                    )
             return
 
         file_path = Path(target_dir) / PathUtils.sanitize_path_parts(
