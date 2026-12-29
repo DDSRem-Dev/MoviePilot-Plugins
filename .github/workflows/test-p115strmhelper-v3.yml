@@ -66,7 +66,7 @@ jobs:
         run: git -C MoviePilot rev-parse HEAD
 
       - name: Start preinstalled PostgreSQL on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && (steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         env:
           PGPASSWORD: p115_test
@@ -84,7 +84,7 @@ jobs:
           & "$pgBin/psql.exe" -h 127.0.0.1 -p 5432 -U p115_test -d p115_test -c 'SELECT version();'
 
       - name: Set up PostgreSQL on Linux and macOS
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && (steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch')
         uses: ikalnytskyi/action-setup-postgres@v9
         with:
           username: p115_test
