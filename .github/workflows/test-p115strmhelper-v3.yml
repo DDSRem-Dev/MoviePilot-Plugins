@@ -49,7 +49,7 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
-          if git diff --name-only "$BASE_SHA"...HEAD | grep -E '^plugins\.v3/p115strmhelper/' | grep -Ev '^plugins\.v3/p115strmhelper/pyproject\.toml        uses: actions/checkout@v7
+          if git diff --name-only "$BASE_SHA"...HEAD | grep -E '^plugins\\.v3/p115strmhelper/' | grep -Ev '^plugins\\.v3/p115strmhelper/pyproject\\.toml        uses: actions/checkout@v7
         with:
           repository: jxxghp/MoviePilot
           ref: v3
@@ -151,7 +151,6 @@ jobs:
           assert callable(run_as_thread)
           print(f"python-concurrenttools {installed}: run_as_thread is importable")
           PYTHON
-
       - name: Run V3 contracts with SQLite and PostgreSQL
         if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: |
@@ -238,7 +237,6 @@ jobs:
           else
             echo "runtime_changed=false" >> "$GITHUB_OUTPUT"
           fi
-
       - name: Checkout MoviePilot V3 branch
         uses: actions/checkout@v7
         with:
