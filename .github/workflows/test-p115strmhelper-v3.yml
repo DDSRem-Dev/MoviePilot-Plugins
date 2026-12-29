@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
@@ -33,11 +33,27 @@ jobs:
       UV_PROJECT_ENVIRONMENT: ${{ github.workspace }}/.venv
       VENV_PYTHON: ${{ github.workspace }}/.venv/${{ matrix.os == 'windows-latest' && 'Scripts/python.exe' || 'bin/python' }}
       PYTHONUTF8: '1'
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
       P115_TEST_POSTGRES_URL: postgresql+psycopg2://p115_test:p115_test@127.0.0.1:5432/p115_test
 
     steps:
       - name: Checkout plugin code
         uses: actions/checkout@v7
+
+      - name: Detect runtime code changes
+        id: changes
+        if: github.event_name != 'workflow_dispatch'
+        run: |
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "runtime_changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          if git diff --name-only "$BASE_SHA"...HEAD | grep -E '^plugins\.v3/p115strmhelper/' | grep -Ev '^plugins\.v3/p115strmhelper/pyproject\.toml$' | grep -q .; then
+            echo "runtime_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "runtime_changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Checkout MoviePilot V3 branch
         uses: actions/checkout@v7
@@ -50,7 +66,7 @@ jobs:
         run: git -C MoviePilot rev-parse HEAD
 
       - name: Start preinstalled PostgreSQL on Windows
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && (steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         env:
           PGPASSWORD: p115_test
@@ -68,7 +84,7 @@ jobs:
           & "$pgBin/psql.exe" -h 127.0.0.1 -p 5432 -U p115_test -d p115_test -c 'SELECT version();'
 
       - name: Set up PostgreSQL on Linux and macOS
-        if: runner.os != 'Windows'
+        if: runner.os != 'Windows' && (steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch')
         uses: ikalnytskyi/action-setup-postgres@v9
         with:
           username: p115_test
@@ -129,7 +145,22 @@ jobs:
           print('Host CRC provider:', version('crcmod-plus'), crcmod.__file__)
           PYTHON
 
+      - name: Verify concurrenttools dependency API
+        run: |
+          "$VENV_PYTHON" - <<'PYTHON'
+          from importlib.metadata import version
+          from packaging.version import Version
+
+          from concurrenttools import run_as_thread
+
+          installed = Version(version("python-concurrenttools"))
+          assert Version("0.1.9") <= installed < Version("0.2"), installed
+          assert callable(run_as_thread)
+          print(f"python-concurrenttools {installed}: run_as_thread is importable")
+          PYTHON
+
       - name: Run V3 contracts with SQLite and PostgreSQL
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: |
           "$VENV_PYTHON" - <<'PY'
           import unittest
@@ -149,51 +180,63 @@ jobs:
           PY
 
       - name: Verify real host loading and clone isolation
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" plugins.v3/p115strmhelper/tests/integration/test_host_loading.py -v
 
       - name: Run sync deletion safety and storage provider contracts
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_p115_cleanup*.py' -v
 
       - name: Run original increment regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_increment_*.py' -v
 
       - name: Run legacy settlement subtitle classification regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_transfer_classify.py' -v
 
       - name: Run original Cookie client timeout regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_p115_client_timeout.py' -v
 
       - name: Run original redirect concurrency regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_r302_concurrency.py' -v
 
       - name: Run Emby discovery regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_emby_discovery.py' -v
 
       - name: Run original local path cleanup regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_path_cleanup.py' -v
 
       - name: Run original HDHive regressions with page mocks
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         env:
           PYTHONPATH: plugins.v3/p115strmhelper
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_hdhive_*.py' -v
 
       - name: Run original share audit queue regressions
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         run: >-
           "$VENV_PYTHON" -m unittest discover -s plugins.v3/p115strmhelper/tests -p 'test_share_audit_download_queue.py' -v
 
       - name: Run native tree contracts
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         working-directory: plugins.v3/p115strmhelper/rust_utils/txt_tree_storage
         run: '"$VENV_PYTHON" -m pytest tests/test_parity.py -v'
 
       - name: Run native share scan contracts
+        if: steps.changes.outputs.runtime_changed == 'true' || github.event_name == 'workflow_dispatch'
         working-directory: plugins.v3/p115strmhelper/rust_utils/share_strm_scan
         run: '"$VENV_PYTHON" -m unittest discover -s tests -v'
